@@ -1,0 +1,17 @@
+[project]
+name = "audit2-0"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.128.0",
+    "httpx>=0.28.0",
+    "openai>=2.15.0",
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.5",
+    "pymupdf>=1.25.0",
+    "pypdf>=6.6.0",
+    "requests>=2.34.2",
+    "uvicorn>=0.40.0",
+]

@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+/temp
+.trae
+audit.db
+/output
+/eval/runs/*
+!/eval/runs/.gitkeep
+/eval/worksheets/*
+!/eval/worksheets/.gitkeep
+/eval/reports/*
+!/eval/reports/.gitkeep
+/eval
+.workbuddy/
