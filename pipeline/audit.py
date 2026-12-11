@@ -13,6 +13,7 @@ import os
 import time
 
 from model import get_llm_api
+from model.usage import get_per_tag_usages, get_token_usage, reset_token_usage
 from postprocess import (
     count_reason_items,
     merge_rule3_findings,
@@ -90,29 +91,45 @@ async def audit_pdf_bytes(
     start_time = time.time()
     logger.info(f"开始处理PDF: {item_id}")
     try:
+        reset_token_usage()
         prompts, scan_prompt, meta = await _prepare(
             pdf_bytes, rule3_deep_scan_enabled()
         )
         llm_api = get_llm_api()
-        tasks = [llm_api(prompt, priority=priority) for prompt in prompts]
+
+        # 6 组常规 prompt，逐路带 _tag 供 token 统计 + 冒烟链路落盘
+        tasks = [
+            llm_api(prompt, priority=priority, _tag=f"module_{i+1}")
+            for i, prompt in enumerate(prompts)
+        ]
         if scan_prompt:
-            tasks.append(llm_api(scan_prompt, priority=priority))
+            tasks.append(llm_api(scan_prompt, priority=priority, _tag="module_7_scan"))
         results = await asyncio.gather(*tasks)
 
+        raw_map: dict[int | str, str] = {}
+        parsed_map: dict[int | str, list] = {}
         all_reviews = []
-        for result in results[: len(prompts)]:
-            parsed = parse_review_str(result)
+
+        for i, raw in enumerate(results[: len(prompts)]):
+            tag = i + 1
+            raw_map[tag] = raw
+            parsed = parse_review_str(raw)
+            parsed_map[tag] = parsed
             if parsed:
                 all_reviews.extend(parsed)
 
         hit_count = 0
+        scan_raw_map_tag: str | None = None
         if scan_prompt:
             scan_raw = (
                 results[len(prompts)]
                 if len(results) > len(prompts)
                 else ""
             )
+            raw_map["scan"] = scan_raw
+            scan_raw_map_tag = "scan"
             findings = parse_rule3_findings(scan_raw)
+            parsed_map["scan"] = findings
             all_reviews, hit_count = merge_rule3_findings(all_reviews, findings)
             if not hit_count:
                 logger.warning(
@@ -136,6 +153,19 @@ async def audit_pdf_bytes(
 
         final_report = process_review_results(all_reviews)
         processing_time = round(time.time() - start_time, 2)
+
+        # 汇总 token 统计（全局累计 + 逐路明细）
+        tracker = get_token_usage()
+        token_stats = {
+            "provider": tracker.provider,
+            "model": tracker.model,
+            "prompt_tokens": tracker.prompt_tokens,
+            "completion_tokens": tracker.completion_tokens,
+            "total_tokens": tracker.total_tokens,
+            "request_count": tracker.request_count,
+            "per_tag": get_per_tag_usages(),
+        }
+
         return {
             "item_id": item_id,
             "pdf_source": pdf_source,
@@ -146,6 +176,9 @@ async def audit_pdf_bytes(
             "rule3_findings_count": hit_count,
             "rule3_deep_scan": bool(scan_prompt),
             "module1_full_text": meta["module1_full_text"],
+            "raw_responses": raw_map,
+            "parsed_modules": parsed_map,
+            "token_stats": token_stats,
         }
     except Exception as e:
         processing_time = round(time.time() - start_time, 2)

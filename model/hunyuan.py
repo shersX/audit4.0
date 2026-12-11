@@ -9,10 +9,11 @@ from openai import AsyncOpenAI
 from model.common import api_semaphore, client_timeout, create_completion
 from model.naming import model_name
 from model.schemas import REVIEW_RESPONSE_FORMAT
+from model.usage import record_token_usage
 
 logger = logging.getLogger("PDF-Audit-API")
 
-DEFAULT_MODEL = "glm-5.2"
+DEFAULT_MODEL = "hy4"
 
 _hunyuan_client = None
 
@@ -33,10 +34,11 @@ def get_hunyuan_client() -> AsyncOpenAI:
     return _hunyuan_client
 
 
-async def hunyuanAPI(prompt, priority=0, retry_count=3):
+async def hunyuanAPI(prompt, priority=0, retry_count=3, _tag=None):
     """异步调用混元 API，带重试机制。
 
     priority: 优先级（数值越小越优先，按 PDF 提交顺序传入）。
+    _tag: 冒烟链路内部使用的逐路 tag，供 token 统计；API 层不传则默认 None。
     """
     client = get_hunyuan_client()
     model = current_model()
@@ -44,6 +46,10 @@ async def hunyuanAPI(prompt, priority=0, retry_count=3):
         try:
             async with api_semaphore.context(priority):
                 completion = await create_completion(client, model, prompt)
+                if completion.usage:
+                    await record_token_usage(
+                        completion.usage, provider="hunyuan", model=model, tag=_tag
+                    )
                 return completion.choices[0].message.content
         except Exception as e:
             logger.error(f"API调用失败 (尝试 {attempt+1}/{retry_count}): {e}")

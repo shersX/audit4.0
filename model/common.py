@@ -80,21 +80,15 @@ def client_timeout() -> float:
 def chat_kwargs() -> dict:
     """云端 provider 统一解码参数。
 
-    local.py 已自带 temperature=0 / max_tokens / nothink，不走这里。
-    云端原先完全依赖服务端默认值：温度带随机性、输出长度可能被默认上限压缩。
-    规则 3 要在一条「理由」里穷列十几处问题，输出预算紧张时模型会自动少写，
-    这正是「只报一两个问题」的次要原因。
+    local.py 已自带 temperature=0 / nothink，不走这里。
+    云端 provider 默认开启 thinking（如 hy4），客户端硬卡 max_tokens 会被 reasoning
+    段抢先吃光预算导致 content 为空，故 max_tokens 一律不传，由服务端自行调度。
 
-    回退：AUDIT_LLM_STRICT_DECODE=0 关闭全部参数；
-          AUDIT_LLM_MAX_TOKENS 调整输出上限（设为空串则不传该参数）。
+    回退：AUDIT_LLM_STRICT_DECODE=0 关闭全部参数（temperature/top_p）。
     """
     if os.environ.get("AUDIT_LLM_STRICT_DECODE", "1") != "1":
         return {}
-    kwargs = {"temperature": 0.0, "top_p": 1.0}
-    raw = os.environ.get("AUDIT_LLM_MAX_TOKENS", "8192")
-    if raw and raw.isdigit() and int(raw) > 0:
-        kwargs["max_tokens"] = int(raw)
-    return kwargs
+    return {"temperature": 0.0, "top_p": 1.0}
 
 
 def _is_unsupported_param_error(exc: Exception) -> bool:

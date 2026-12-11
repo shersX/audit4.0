@@ -32,7 +32,7 @@ def get_ali_client() -> AsyncOpenAI:
     return _ali_client
 
 
-async def aliAPI(prompt, priority=0, retry_count=3):
+async def aliAPI(prompt, priority=0, retry_count=3, _tag=None):
     client = get_ali_client()
     model = current_model()
     for attempt in range(retry_count):
@@ -41,7 +41,7 @@ async def aliAPI(prompt, priority=0, retry_count=3):
                 completion = await create_completion(client, model, prompt)
                 if completion.usage:
                     await record_token_usage(
-                        completion.usage, provider="ali", model=model
+                        completion.usage, provider="ali", model=model, tag=_tag
                     )
                 return completion.choices[0].message.content
         except Exception as e:

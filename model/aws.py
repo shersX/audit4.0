@@ -42,10 +42,11 @@ def get_aws_client() -> AsyncOpenAI:
     return _aws_client
 
 
-async def awsAPI(prompt, priority=0, retry_count=3):
+async def awsAPI(prompt, priority=0, retry_count=3, _tag=None):
     """异步调用 AWS 中转 API，带重试机制。
 
     priority: 优先级（数值越小越优先，按 PDF 提交顺序传入）。
+    _tag: 冒烟链路内部使用的逐路 tag，供 token 统计；API 层不传则默认 None。
     """
     client = get_aws_client()
     model = current_model()
@@ -55,7 +56,7 @@ async def awsAPI(prompt, priority=0, retry_count=3):
                 completion = await create_completion(client, model, prompt)
                 if completion.usage:
                     await record_token_usage(
-                        completion.usage, provider="aws", model=model
+                        completion.usage, provider="aws", model=model, tag=_tag
                     )
                 return completion.choices[0].message.content
         except Exception as e:

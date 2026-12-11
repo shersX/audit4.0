@@ -57,7 +57,7 @@ def get_local_client() -> AsyncOpenAI:
     return _client
 
 
-async def localAPI(prompt, priority=0, retry_count=3):
+async def localAPI(prompt, priority=0, retry_count=3, _tag=None):
     client = get_local_client()
     model = current_model()
     max_tokens = int(os.environ.get("LOCAL_MAX_TOKENS", DEFAULT_MAX_TOKENS))
@@ -74,7 +74,7 @@ async def localAPI(prompt, priority=0, retry_count=3):
                 )
                 if completion.usage:
                     await record_token_usage(
-                        completion.usage, provider="local", model=model
+                        completion.usage, provider="local", model=model, tag=_tag
                     )
                 return completion.choices[0].message.content
         except Exception as e:
